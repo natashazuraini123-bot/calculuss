@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Beginner-Friendly Integration Calculator</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen py-10 px-4">
+
+    <div class="max-w-4xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-100">
+        <div class="bg-gradient-to-r from-blue-600 to-indigo-600 p-6 text-white text-center">
+            <h1 class="text-3xl font-bold tracking-tight">Definite Integration Calculator</h1>
+            <p class="text-blue-100 mt-2 text-sm">Find the area under a curve with step-by-step approximations</p>
+        </div>
+
+        <div class="p-6 md:p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div class="space-y-6">
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Function $f(x)$</label>
+                    <input type="text" id="functionInput" value="x^2 - 2x + 2" 
+                           class="w-full px-4 py-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono transition-all"
+                           placeholder="e.g., x^2, sin(x), 2*x + 5">
+                    <p class="text-xs text-slate-400 mt-1">Use standard notation like * for multiply, ^ for power.</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-2">Lower Bound ($a$)</label>
+                        <input type="number" id="lowerBound" value="0" step="any"
+                               class="w-full px-4 py-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-2">Upper Bound ($b$)</label>
+                        <input type="number" id="upperBound" value="3" step="any"
+                               class="w-full px-4 py-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                    </div>
+                </div>
+
+                <button onclick="calculateIntegration()" 
+                        class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg shadow-md transition-all transform active:scale-98">
+                    Calculate Area
+                </button>
+
+                <div id="errorMessage" class="hidden p-4 bg-red-50 text-red-700 rounded-lg text-sm border border-red-100"></div>
+
+                <div class="border-t border-slate-100 pt-6">
+                    <h3 class="text-lg font-bold text-slate-800 mb-3 flex items-center gap-2">
+                        <span>📝</span> Step-by-Step Solution
+                    </h3>
+                    <div id="stepsContent" class="text-sm text-slate-600 space-y-3 bg-slate-50 p-4 rounded-xl font-light leading-relaxed">
+                        Fill out the fields above and click calculate to see the mathematical breakdown.
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col justify-between space-y-6">
+                <div class="bg-blue-50 border border-blue-100 rounded-2xl p-6 text-center">
+                    <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Calculated Area</span>
+                    <div id="resultValue" class="text-4xl font-extrabold text-slate-900 mt-1">--</div>
+                    <div id="resultFormula" class="text-xs text-slate-500 mt-2 font-mono"></div>
+                </div>
+
+                <div class="bg-slate-50 rounded-2xl p-4 border border-slate-100 flex-grow flex items-center justify-center min-h-[300px]">
+                    <canvas id="myChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let myChart = null;
+
+        function calculateIntegration() {
+            const formulaInput = document.getElementById('functionInput').value;
+            const a = parseFloat(document.getElementById('lowerBound').value);
+            const b = parseFloat(document.getElementById('upperBound').value);
+            const errorDiv = document.getElementById('errorMessage');
+            
+            errorDiv.classList.add('hidden');
+            
+            if (isNaN(a) || isNaN(b)) {
+                showError("Please enter valid numbers for the bounds.");
+                return;
+            }
+            if (a >= b) {
+                showError("The lower bound (a) must be less than the upper bound (b).");
+                return;
+            }
+
+            try {
+                // Compile formula using Math.js
+                const expr = math.compile(formulaInput);
+
+                // Helper function to evaluate safely
+                const f = (x) => {
+                    const val = expr.evaluate({ x: x });
+                    if (typeof val === 'object' && val.isComplex) return val.re; // fallback for stray imaginary numbers
+                    return val;
+                };
+
+                // Test-run expression evaluation to ensure user syntax is valid
+                f(a);
+
+                // Numerical Integration using Simpson's Rule (gives perfect results for polynomials up to degree 3)
+                const n = 1000; // Intervals (even number)
+                const h = (b - a) / n;
+                let sum = f(a) + f(b);
+
+                for (let i = 1; i < n; i++) {
+                    let x = a + i * h;
+                    sum += (i % 2 === 0) ? 2 * f(x) : 4 * f(x);
+                }
+                const area = (h / 3) * sum;
+
+                // Update UI elements
+                document.getElementById('resultValue').innerText = Number(area.toFixed(4));
+                document.getElementById('resultFormula').innerText = `∫ (${formulaInput}) dx from ${a} to ${b}`;
+
+                // Generate Explanatory Steps
+                generateSteps(formulaInput, a, b, area, f);
+
+                // Update Graph Visualization
+                updateGraph(f, a, b, formulaInput);
+
+            } catch (error) {
+                showError("Math Error: Could not parse function. Make sure to use standard math symbols. (e.g. '3*x'
